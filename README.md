@@ -2,7 +2,7 @@
 
 A research pipeline for tracking year-on-year inflation at high frequency by combining weekly Google Trends and financial-market signals with monthly official inflation data.
 
-This repository contains the code from my Economics M.Sc. thesis, *Tracking Inflation in the G20 at High Frequency and in Real Time: A Machine Learning Approach* (FAU Erlangen-Nürnberg, 2026). It documents the mixed-frequency data engineering, model design, expanding-window evaluation, and model interpretation used in the study. Raw and processed datasets are not published.
+This repository contains the code from my Economics M.Sc. thesis, *Tracking Inflation in the G20 at High Frequency and in Real Time: A Machine Learning Approach* (FAU Erlangen-Nürnberg, 2026), included here as [`masters-thesis.pdf`](masters-thesis.pdf). It documents the mixed-frequency data engineering, model design, expanding-window evaluation, and model interpretation used in the study. Raw and processed datasets are not published.
 
 ## Project at a glance
 
@@ -12,7 +12,7 @@ This repository contains the code from my Economics M.Sc. thesis, *Tracking Infl
 | Coverage | 15 G20 economies, January 2005 to September 2025 |
 | Predictors | 236 Google Trends series per country: 183 categories and 53 of 54 catalogued topics (one topic was unavailable), plus exchange rates, stock indices, and five global market series |
 | Target | Monthly year-on-year consumer-price inflation |
-| Models | Random walk, pooled AR(1), LASSO, XGBoost, and stacked LSTM |
+| Models | Random walk, pooled AR(1), LASSO, XGBoost, and LSTM |
 | Evaluation | Expanding-window forecasts from January 2020 to September 2025; RMSE, MAE, Diebold-Mariano tests, SHAP, and permutation importance |
 | Main thesis result | The pooled U-MIDAS LSTM achieved an average RMSE of 0.8006, 8.16% below the random walk and 9.20% below pooled AR(1) |
 
@@ -37,7 +37,7 @@ flowchart LR
     D --> E
     E --> F["Benchmarks<br/>RW and AR(1)"]
     E --> G["LASSO and XGBoost"]
-    E --> H["Stacked LSTM"]
+    E --> H["LSTM"]
     F --> I["Expanding-window<br/>evaluation"]
     G --> I
     H --> I

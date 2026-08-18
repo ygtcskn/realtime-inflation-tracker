@@ -66,7 +66,7 @@ The model comparison progresses from persistent univariate benchmarks to flexibl
 - random walk and pooled AR(1);
 - LASSO;
 - XGBoost;
-- stacked LSTM.
+- LSTM.
 
 The main pseudo-out-of-sample period runs from January 2020 through September 2025. At each origin, the model trains on earlier observations and the window expands by one month.
 

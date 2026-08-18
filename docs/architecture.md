@@ -32,7 +32,7 @@ flowchart LR
     subgraph M["Forecasting"]
         BENCH["Random walk<br/>and AR(1)"]
         ML["LASSO and XGBoost"]
-        LSTM["Stacked pooled LSTMs"]
+        LSTM["Pooled LSTMs"]
     end
 
     subgraph R["Evaluation and reporting"]
@@ -115,7 +115,7 @@ The recurrent models keep high-frequency sequences separate from static predicto
 ```mermaid
 flowchart LR
     HF["Sequential input<br/>Google Trends + financial features"]
-    L["Two stacked LSTM layers<br/>hidden size 128"]
+    L["Two LSTM layers<br/>hidden size 128"]
     HT["Final hidden state"]
     ST["Static input<br/>inflation lag + country dummies<br/>+ week position in Model C"]
     CAT["Concatenate"]
