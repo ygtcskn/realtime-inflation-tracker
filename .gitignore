@@ -1,23 +1,25 @@
 # Private or non-redistributable data are intentionally excluded.
-analysis/data/*
-!analysis/data/README.md
+# The analysis*/ patterns cover analysis/ and any renamed copy such as
+# analysis_old/, so renaming the folder cannot silently expose the data.
+analysis*/data/*
+!analysis*/data/README.md
 
 # Keep the empty data-directory skeleton without tracking its contents.
-!analysis/data/raw/
-analysis/data/raw/*
-!analysis/data/raw/.gitkeep
-!analysis/data/temp/
-analysis/data/temp/*
-!analysis/data/temp/.gitkeep
-!analysis/data/final/
-analysis/data/final/*
-!analysis/data/final/.gitkeep
+!analysis*/data/raw/
+analysis*/data/raw/*
+!analysis*/data/raw/.gitkeep
+!analysis*/data/temp/
+analysis*/data/temp/*
+!analysis*/data/temp/.gitkeep
+!analysis*/data/final/
+analysis*/data/final/*
+!analysis*/data/final/.gitkeep
 
 # Generated research artifacts
-analysis/logs/
-analysis/output/
-analysis/tables/*
-analysis/graphs/*
+analysis*/logs/
+analysis*/output/
+analysis*/tables/*
+analysis*/graphs/*
 
 # Model and array artifacts
 *.joblib
