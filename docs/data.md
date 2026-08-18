@@ -18,7 +18,7 @@ The analysis combines a monthly inflation target with weekly Google Trends and f
 
 The final modelling panel runs from January 2005 through September 2025: 249 months for 15 countries, or 3,735 country-month observations. The out-of-sample evaluation period is January 2020 through September 2025.
 
-The analyzed input contains 236 Google Trends variables per country. The catalogue in [`1_splice.py`](../analysis/prog/prep/gt/1_splice.py) defines 183 categories and 54 topics, but no raw export is present for topic ID `10006` (`t_cheap`).
+The analyzed input contains 236 Google Trends variables per country. The catalogue in [`1_splice.py`](../analysis/prog/prep/gt/1_splice.py) defines 183 categories and 54 topics, but no raw export is present for topic ID `10006` (`t_cheap`). The thesis reports the catalogued totals of 183 categories and 54 topics, so its counts and the 236 analyzed variables here differ by that one series.
 
 ## Country sample
 

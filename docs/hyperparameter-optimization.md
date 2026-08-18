@@ -129,7 +129,7 @@ The A and C XGBoost tuning scripts survive, but their matching current result ar
 | [`B_umidas/B_LSTM.py`](../analysis/prog/model/B_umidas/B_LSTM.py) | Its eight tuned constants exactly match the archived `B_ARX_LSTM` best trial. |
 | [`D_weekspecific/D_weekspecific_LSTM.py`](../analysis/prog/model/D_weekspecific/D_weekspecific_LSTM.py) | Reuses the same `B_ARX_LSTM` configuration. |
 | [`B_umidas/B_XGB.py`](../analysis/prog/model/B_umidas/B_XGB.py) | Its nine XGBoost constants exactly match the archived `B_ARX_XGB` best trial. |
-| [`C_onemodel/C_onemodel_LSTM.py`](../analysis/prog/model/C_onemodel/C_onemodel_LSTM.py) | Its constants match an earlier archived `C_ARX_LSTM` best trial with CV RMSE 0.426904. A later surviving C study selected a different configuration with CV RMSE 0.418843; the current code preserves the earlier selected configuration. |
+| [`C_onemodel/C_onemodel_LSTM.py`](../analysis/prog/model/C_onemodel/C_onemodel_LSTM.py) | Its constants match an earlier archived `C_ARX_LSTM` best trial with CV RMSE 0.426904. A later surviving C study selected a different configuration with CV RMSE 0.418843; the current code preserves the earlier selected configuration. Note that Table B.5 of the thesis publishes the later configuration, so the submitted paper and this script differ on five values. See [limitations](limitations.md). |
 
 This distinction matters for traceability: the documentation records the parameters actually retained in the executable scripts and does not silently replace them with a later archived trial.
 
