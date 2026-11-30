@@ -1,157 +1,52 @@
-# Hyperparameter optimization
+# Pooled LSTM tuning with Optuna
 
-## Scope and provenance
+I tuned the pooled U-MIDAS LSTM to estimate monthly year-on-year inflation across 15 G20 economies. The model processes sequences of Google Trends and financial features, then combines the final LSTM state with lagged inflation and country indicators. The Optuna archive calls this variant `B_ARX_LSTM`. [Model code](../analysis/prog/model/B_umidas/B_LSTM.py) · [MIDAS design](midas.md)
 
-The LSTM and XGBoost models were tuned with Optuna in a separate thesis workspace before the final forecast evaluation. This page is based on an inspection of the surviving tuning scripts, study databases, configuration files, trial tables, and best-parameter files from that private archive.
+## Expanding validation folds
 
-The optimization code and its generated artifacts are not included in this repository. They depend on private model panels, contain machine-specific paths, and were not prepared as a portable release. The repository instead retains the selected parameters in the executable model scripts and documents the historical search here. The values below were read from archived artifacts; the studies were not rerun during this documentation pass.
+I ran 150 trials using Optuna's Tree-structured Parzen Estimator with seed 42. Each trial used three expanding validation folds before the January 2020 backtest.
 
-## Tuned model variants
+<p align="center">
+  <img src="figures/optuna-validation-folds.png" alt="Three expanding training windows beginning in 2005, with separate validation folds in 2017, 2018, and 2019." width="80%">
+</p>
 
-The tuning workspace distinguishes three information designs:
-
-| Code | Design | Optimization role |
+| Fold | Training data | Validation data |
 |---|---|---|
-| A | Monthly simple-average panel | Monthly comparison model |
-| B | U-MIDAS weekly panel | Main four-week mixed-frequency model |
-| C | One-Model-Fits-All panel | Joint model across week positions 1-4 |
+| 1 | January 2005–December 2016 | 2017 |
+| 2 | January 2005–December 2017 | 2018 |
+| 3 | January 2005–December 2018 | 2019 |
 
-The archived LSTM studies also distinguish two architectural treatments of lagged inflation:
+For each fold, I fit the feature and target scalers on the training data and trained for up to 75 epochs, with early stopping after 10 epochs without improvement in validation loss. I calculated validation RMSE separately for each country, averaged those scores with equal country weights, then averaged the three fold scores. Optuna minimized that final average.
 
-- `LSTM`: Google Trends, financial variables, and lagged inflation enter the sequential LSTM path; country indicators remain static.
-- `ARX_LSTM`: Google Trends and financial variables enter the LSTM path, while lagged inflation enters the static fully connected path with the country indicators. In C, `week_position` is also static.
+## Search space and selected settings
 
-No separate D optimization script survives in the inspected workspace. The current Week-Specific implementation reuses the B configuration because D's week-4 information set matches the B design.
+The best archived trial scored **0.419510 mean validation RMSE**. The pooled forecast script uses the eight selected settings below. The tuning scripts and study files are in the private thesis archive. [Pooled LSTM configuration](../analysis/prog/model/B_umidas/B_LSTM.py#L29)
 
-## Temporal validation design
+| Hyperparameter | Search space | Selected |
+|---|---|---:|
+| LSTM hidden size | 32, 64, or 128 | 128 |
+| Sequence length | 6–24 months | 23 months |
+| LSTM layers | 1 or 2 | 2 |
+| Fully connected layer width | 32, 64, or 128 | 128 |
+| Dropout | 0.0–0.5 | 0.061183 |
+| Learning rate | 0.0001–0.003, log scale | 0.00109129 |
+| Batch size | 16, 32, or 64 | 16 |
+| Weight decay | 0.00001–0.01, log scale | 0.000396788 |
 
-Hyperparameters were selected before the January 2020 test period. The retained LSTM studies and the later-generation A/B/C XGBoost scripts use three expanding validation blocks:
+## Expanding-window backtest
 
-| Fold | Training observations | Validation observations |
-|---:|---|---|
-| 1 | Dates before 1 January 2017 | Calendar year 2017 |
-| 2 | Dates before 1 January 2018 | Calendar year 2018 |
-| 3 | Dates before 1 January 2019 | Calendar year 2019 |
+After selecting the settings, I held them fixed and refit the model each month. The backtest begins in January 2020 and uses a sample running through September 2025. The thesis reports a **0.8006 mean country RMSE** for this backtest. The earlier 0.419510 score was used for model selection. [Main results](../README.md#results) · [Thesis evaluation design](../masters-thesis.pdf#page=36)
 
-For the retained LSTM studies and later-generation XGBoost scripts, the objective is minimized and is calculated as follows:
+<p align="center">
+  <img src="figures/expanding-window-backtest.png" alt="Monthly backtest starting in January 2020, with the training window growing by one month at each forecast date." width="80%">
+</p>
 
-1. fit the model on observations strictly earlier than the validation block;
-2. calculate RMSE separately for each represented country;
-3. average country RMSEs within the fold, giving each country equal weight;
-4. average the three fold scores.
+*The original diagram labels its endpoint October 2025. The thesis text gives September 2025 as the sample endpoint.*
 
-For C LSTM-family studies, the objective is evaluated on week-position 4 predictions, although the joint model is trained with all four week positions. The C XGBoost tuner instead scores all week positions.
+The thesis uses a historical simulation. Some [archived preprocessing steps](preprocessing.md#google-trends) can use observations after a forecast date, and the archived LSTM sequence builder omits the last eligible sequence.
 
-The LSTM scripts use contemporaneous tracking horizon `h = 0`, require at least 60 training sequences, and fit feature and target scalers on the corresponding training fold. The XGBoost scripts require at least 60 training rows and use raw, zero-filled inputs without feature or target scaling.
+## Other models
 
-This validation design preserves time order and keeps the 2020-2025 test period outside hyperparameter selection. In the LSTM studies, the same validation blocks are used for early stopping and trial scoring, so the archived score is a model-selection criterion rather than an unbiased estimate from a nested validation procedure. The XGBoost tuner does not use early stopping.
+I also tested a monthly-only LSTM and versions that fed lagged inflation into the recurrent layers. The [shared weekly LSTM](midas.md#one-model-fits-all-and-week-specific) was tuned separately on week-four RMSE, while the Week-Specific models reused the pooled U-MIDAS settings.
 
-## Optuna configuration
-
-The LSTM studies use:
-
-- 150 trials per study;
-- minimization with Optuna's Tree-structured Parzen Estimator sampler;
-- random seed 42;
-- a maximum of 75 epochs per fold;
-- early-stopping patience of 10 epochs;
-- gradient clipping at 1.0;
-- SQLite study storage with resume and backup behavior;
-- CUDA when available, otherwise CPU.
-
-Trials run sequentially and the archived scripts do not configure a pruner. Study names and databases must be versioned carefully: loading an existing SQLite study under the same name can combine trials produced by different code or data revisions.
-
-### LSTM search space
-
-| Hyperparameter | Search definition |
-|---|---|
-| Hidden size | `32`, `64`, or `128` |
-| Sequence length | Integer from `6` to `24` months |
-| LSTM layers | Integer from `1` to `2` |
-| Fully connected size | `32`, `64`, or `128` |
-| Dropout | Continuous from `0.0` to `0.5` |
-| Learning rate | Log-uniform from `1e-4` to `3e-3` |
-| Batch size | `16`, `32`, or `64` |
-| Weight decay | Log-uniform from `1e-5` to `1e-2` |
-
-### XGBoost search space
-
-The archived A/B/C XGBoost scripts use 100 trials, TPE sampling, seed 42, and the same three validation blocks.
-
-| Hyperparameter | Search definition |
-|---|---|
-| Trees | Integer from `100` to `800` |
-| Maximum depth | Integer from `2` to `8` |
-| Learning rate | Log-uniform from `0.005` to `0.2` |
-| Subsample | Continuous from `0.5` to `1.0` |
-| Column sample by tree | Continuous from `0.5` to `1.0` |
-| Minimum child weight | Integer from `1` to `20` |
-| L1 regularization | Log-uniform from `1e-3` to `10` |
-| L2 regularization | Log-uniform from `1e-3` to `10` |
-| Gamma | Continuous from `0.0` to `2.0` |
-
-An older, separately archived v2 generation of A/B/C XGBoost studies used pooled RMSE and a narrower search space. Those results are not combined with the later equal-country study documented here because the objectives and search domains are not directly comparable.
-
-## Surviving LSTM study results
-
-Each study listed below has 150 rows in its archived trial table. Best CV RMSE is the mean of the three equal-country fold scores described above.
-
-| Study | Best CV RMSE | Hidden | Sequence | Layers | FC | Dropout | Learning rate | Batch | Weight decay |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| A_LSTM | 0.419237 | 128 | 18 | 2 | 128 | 0.188223 | 0.00142335 | 16 | 0.000162879 |
-| B_ARX_LSTM | 0.419510 | 128 | 23 | 2 | 128 | 0.061183 | 0.00109129 | 16 | 0.000396788 |
-| B_LSTM | 1.000783 | 128 | 18 | 2 | 64 | 0.449791 | 0.00260245 | 32 | 0.000081411 |
-| C_ARX_LSTM | 0.418843 | 128 | 23 | 2 | 128 | 0.307189 | 0.000674892 | 16 | 0.000510096 |
-| C_LSTM | 0.917129 | 32 | 23 | 1 | 64 | 0.000059 | 0.000205706 | 64 | 0.00136849 |
-
-## Selected XGBoost result
-
-The surviving B XGBoost study contains 100 trials. Its best trial is trial 73 with a CV RMSE of 0.494162:
-
-| Hyperparameter | Selected value |
-|---|---:|
-| Trees | 142 |
-| Maximum depth | 4 |
-| Learning rate | 0.0435873 |
-| Subsample | 0.790794 |
-| Column sample by tree | 0.967185 |
-| Minimum child weight | 10 |
-| L1 regularization | 8.146079 |
-| L2 regularization | 0.149891 |
-| Gamma | 0.440308 |
-
-The A and C XGBoost tuning scripts survive, but their matching current result artifacts were not found alongside the inspected B study. No A or C best score is asserted here. The surviving C tuner also includes `week_position` twice in its feature matrix, so it should be corrected before any future C study.
-
-## Relationship to the current model scripts
-
-| Current implementation | Archived tuning provenance |
-|---|---|
-| [`B_umidas/B_LSTM.py`](../analysis/prog/model/B_umidas/B_LSTM.py) | Its eight tuned constants exactly match the archived `B_ARX_LSTM` best trial. |
-| [`D_weekspecific/D_weekspecific_LSTM.py`](../analysis/prog/model/D_weekspecific/D_weekspecific_LSTM.py) | Reuses the same `B_ARX_LSTM` configuration. |
-| [`B_umidas/B_XGB.py`](../analysis/prog/model/B_umidas/B_XGB.py) | Its nine XGBoost constants exactly match the archived `B_ARX_XGB` best trial. |
-| [`C_onemodel/C_onemodel_LSTM.py`](../analysis/prog/model/C_onemodel/C_onemodel_LSTM.py) | Its constants match an earlier archived `C_ARX_LSTM` best trial with CV RMSE 0.426904. A later surviving C study selected a different configuration with CV RMSE 0.418843; the current code preserves the earlier selected configuration. Note that Table B.5 of the thesis publishes the later configuration, so the submitted paper and this script differ on five values. See [limitations](limitations.md). |
-
-This distinction matters for traceability: the documentation records the parameters actually retained in the executable scripts and does not silently replace them with a later archived trial.
-
-The B XGBoost parameter values match exactly, but the fitting protocols are not identical: the archived tuner uses the zero-filled inputs directly, while the current forecast script standardizes continuous inputs inside each training window. Tree split ordering is generally invariant to linear rescaling, but this remains a reproducibility difference that should be recorded.
-
-## Audit qualifications
-
-- C LSTM-family trials use all four week positions for model fitting and early-stopping loss, but rank trials using equal-country RMSE on week 4 only. Archived C LSTM `n_val` fields count all four weekly rows, and the reported training-versus-validation diagnostic is not like-for-like.
-- LSTM early stopping and hyperparameter selection reuse the same validation blocks. The archived LSTM CV values are selection criteria; the untouched 2020-2025 period is the subsequent test boundary.
-- The sequence-building loop in the archived tuners omits the final otherwise eligible sequence. This is the same endpoint issue identified for the retained model scripts in [limitations](limitations.md).
-- The historical optimization log spans multiple runner and script versions. The study database, configuration, trial table, and selected model constants provide stronger provenance than the append-only log alone.
-
-## Archived outputs and reproduction boundary
-
-The separate workspace generated, depending on study:
-
-- the full trial table and best-trial CSV;
-- `best_params.json` and a LaTeX parameter table;
-- per-fold validation scores;
-- a SQLite Optuna study and dated backups;
-- convergence, parameter-importance, parallel-coordinate, and RMSE-distribution plots;
-- training-versus-validation and learning-curve diagnostics;
-- configuration metadata containing folds, search spaces, and input paths.
-
-These artifacts are evidence that tuning was conducted, but they are not a portable replication package. A clean rerun would require the private historical panels, portable path configuration, Optuna as an additional dependency, a resolved software environment, and substantial compute for the recurrent-model studies. It should also retain the study database and an immutable run manifest so that the final model constants can be traced to one designated study version.
+I also tuned the XGBoost benchmark with Optuna using the same expanding validation folds.

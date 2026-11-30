@@ -1,98 +1,70 @@
 # Real-Time Inflation Tracker
 
-A research pipeline for tracking year-on-year inflation at high frequency by combining weekly Google Trends and financial-market signals with monthly official inflation data.
+I built a Python pipeline to nowcast monthly year-on-year inflation across **15 G20 economies**. It combines weekly Google Trends and financial-market signals to estimate inflation ahead of the official monthly release and update that estimate as more data arrive.
 
-This repository contains the code from my Economics M.Sc. thesis, *Tracking Inflation in the G20 at High Frequency and in Real Time: A Machine Learning Approach* (FAU Erlangen-Nürnberg, 2026), included here as [`masters-thesis.pdf`](masters-thesis.pdf). It documents the mixed-frequency data engineering, model design, expanding-window evaluation, and model interpretation used in the study. Raw and processed datasets are not published.
-
-## Project at a glance
-
-| | |
-|---|---|
-| Research question | Can weekly online-search and market information improve monthly inflation tracking? |
-| Coverage | 15 G20 economies, January 2005 to September 2025 |
-| Predictors | 236 Google Trends series per country: 183 categories and 53 of 54 catalogued topics (one topic was unavailable), plus exchange rates, stock indices, and five global market series |
-| Target | Monthly year-on-year consumer-price inflation |
-| Models | Random walk, pooled AR(1), LASSO, XGBoost, and LSTM |
-| Evaluation | Expanding-window forecasts from January 2020 to September 2025; RMSE, MAE, Diebold-Mariano tests, SHAP, and permutation importance |
-| Main thesis result | The pooled U-MIDAS LSTM achieved an average RMSE of 0.8006, 8.16% below the random walk and 9.20% below pooled AR(1) |
-
-The numerical findings above are results reported in the submitted thesis. They are documented for traceability and are not presented as a fresh rerun of this public code snapshot.
-
-## What the pipeline demonstrates
-
-- Building a heterogeneous country panel from weekly and monthly sources.
-- Cleaning difficult Google Trends histories through splicing, structural-break adjustment, denoising, detrending, and seasonal transformation.
-- Comparing three mixed-frequency information designs: U-MIDAS, one-model-fits-all weekly updating, and week-specific models.
-- Evaluating models with expanding training windows rather than a random train/test split.
-- Interpreting a nonlinear sequence model with SHAP and grouped permutation importance.
-- Translating an academic experiment into an auditable research repository.
+The project comes from my Economics MSc thesis at FAU Erlangen-Nürnberg. [Read the thesis (PDF)](masters-thesis.pdf)
 
 ## Pipeline
 
-```mermaid
-flowchart LR
-    A["Google Trends<br/>weekly"] --> D["Preprocessing and<br/>quality controls"]
-    B["Financial markets<br/>weekly"] --> D
-    C["Official inflation<br/>monthly"] --> E["Mixed-frequency<br/>country panels"]
-    D --> E
-    E --> F["Benchmarks<br/>RW and AR(1)"]
-    E --> G["LASSO and XGBoost"]
-    E --> H["LSTM"]
-    F --> I["Expanding-window<br/>evaluation"]
-    G --> I
-    H --> I
-    I --> J["RMSE, MAE, DM tests,<br/>SHAP and permutation importance"]
-```
+1. **Collect the inputs.** I scraped Google Trends Explore using Python and PyAutoGUI on Windows to automate the browser’s CSV exports. I downloaded weekly data in overlapping windows and a separate long-span monthly series for normalization, then checked that each CSV covered its expected dates. The other inputs are market series and official monthly consumer-price inflation. [Data sources](docs/preprocessing.md#data-sources)
+2. **Preprocess the series.** Stitch overlapping search histories, adjust breaks, smooth and detrend the series, and transform search and market variables. [Data preprocessing](docs/preprocessing.md)
+3. **Build mixed-frequency panels.** Align weekly predictor values with each country-month and construct the information available at each weekly checkpoint. [MIDAS and weekly tracking](docs/midas.md)
+4. **Define the LSTM.** Combine a sequence of search and market features with country indicators and lagged inflation. [Model code](analysis/prog/model/B_umidas/B_LSTM.py)
+5. **Tune with Optuna.** Select hyperparameters on three pre-2020 validation folds.
+6. **Evaluate the nowcasts.** Refit the pooled model month by month in an expanding-window backtest. [Backtest design](docs/hyperparameter-optimization.md#expanding-window-backtest)
 
-See [pipeline documentation](docs/pipeline.md) for the stage-by-stage mapping to source files.
+## LSTM model
 
-## Repository map
+Two LSTM layers encode a sequence of country-month observations built from search and market features. The final hidden state is combined with the previous month's inflation and country indicators. A fully connected layer with ReLU and dropout then produces one estimate of current-month year-on-year inflation.
 
-~~~text
-.
-├── analysis/
-│   ├── prog/
-│   │   ├── prep/       # financial, inflation, and Google Trends preparation
-│   │   ├── model/      # benchmarks, ML models, diagnostics, interpretation
-│   │   └── vis/        # thesis figures and tables
-│   ├── config.py       # portable project paths
-│   ├── master.py       # sequential pipeline orchestrator
-│   └── requirements.txt
-├── docs/               # research, architecture, data, and reproducibility notes
-├── LICENSE             # all-rights-reserved research release
-├── .gitattributes      # consistent text line endings
-└── .gitignore          # blocks datasets, environments, logs, and generated artifacts
-~~~
+<img src="docs/figures/lstm-cell.png" alt="Illustrative LSTM cell showing how the forget, input, and output gates control the cell and hidden states." width="50%">
 
-## Documentation
+*Thesis Figure 5 illustrates the gates inside one LSTM cell. The thesis credits Nair et al. (2025).*
 
-- [Documentation index](docs/README.md)
-- [Architecture](docs/architecture.md)
-- [Pipeline walkthrough](docs/pipeline.md)
-- [Data sources and schemas](docs/data.md)
-- [Methodology](docs/methodology.md)
-- [Model designs](docs/models.md)
-- [Hyperparameter optimization](docs/hyperparameter-optimization.md)
-- [Evaluation protocol](docs/evaluation.md)
-- [Thesis results](docs/results.md)
-- [Limitations and production considerations](docs/limitations.md)
-- [Reproducibility status](docs/reproducibility.md)
-- [Safe code-only publishing checklist](docs/publishing.md)
+The main model uses a pooled U-MIDAS panel with all four weekly feature slots. For weekly updates, I tested one LSTM trained across all four week positions and four LSTMs trained separately for their respective weeks. The shared model also receives the week position as an input. [Shared weekly model](analysis/prog/model/C_onemodel/C_onemodel_LSTM.py) · [Week-specific models](analysis/prog/model/D_weekspecific/D_weekspecific_LSTM.py)
 
-## Reproducing the work
+## Optuna tuning and expanding window scheme
 
-The repository is an archival research implementation, not a packaged production service. Exact end-to-end reproduction requires private source data, and several provider histories may have changed since the thesis was completed. The current snapshot retains selected hyperparameters; the separate historical tuning workflow is documented in [hyperparameter optimization](docs/hyperparameter-optimization.md), but its private scripts and study artifacts are not included.
+I used 150 Optuna trials per archived LSTM study to search over sequence length, layer count and width, dropout, and training settings. Each trial used three expanding validation folds covering 2017, 2018, and 2019. The objective averaged country-level RMSE within each fold, then averaged the fold scores. The final backtest started in January 2020. [Search space and selected settings](docs/hyperparameter-optimization.md)
 
-Start with [analysis/README.md](analysis/README.md) for the executable stages and [docs/reproducibility.md](docs/reproducibility.md) for what can and cannot be reproduced from this release.
+<img src="docs/figures/expanding-window-and-optuna.png" alt="The thesis timeline shows monthly expanding-window refits and three separate pre-2020 Optuna validation folds." width="50%">
 
-## Data policy
+*Thesis Figure 7 shows the two-stage evaluation design. Its 2025-10 label differs from the September 2025 sample endpoint stated in the thesis text.*
 
-No raw, intermediate, or final datasets are part of the public repository. [docs/data.md](docs/data.md) documents provenance, expected fields, panel shapes, and licensing/revision considerations without exposing the underlying observations. The root `.gitignore` keeps the `analysis/data/` contents private while allowing its README and three empty-directory placeholders.
+## Results
 
-## Repository status
+### Monthly nowcasts
 
-The thesis was submitted on 15 May 2026. The documentation layer was added afterward to make the research workflow easier to review. Methodological statements describe the submitted study; implementation notes identify where the surviving code snapshot differs or would need hardening for a genuinely live deployment.
+In the thesis backtest, the pooled LSTM achieved the lowest average country RMSE, **0.8006**, an **8.16% reduction versus the random walk** and a **9.20% reduction versus pooled AR(1)**. It beat both benchmarks in 9 of 15 economies. It beat AR(1) in 10 economies during the 2021–2023 inflation surge and in 3 during the subsequent normalization period. [Country and period results in the thesis](masters-thesis.pdf#page=43)
+
+| Model | Mean country RMSE | Change vs. random walk | Change vs. pooled AR(1) |
+|---|---:|---:|---:|
+| Random walk | 0.8717 | 0.00% | −1.13% |
+| Pooled AR(1) | 0.8817 | +1.14% | 0.00% |
+| LASSO | 0.8597 | −1.38% | −2.50% |
+| XGBoost | 1.4792 | +69.69% | +67.77% |
+| **Pooled LSTM** | **0.8006** | **−8.16%** | **−9.20%** |
+
+<img src="docs/figures/monthly-inflation-nowcasts.png" alt="Actual and LSTM-estimated year-on-year inflation from 2020 to 2025 for the United States, Germany, France, and South Korea." width="50%">
+
+*The black line is observed monthly inflation. The colored line is the LSTM estimate. Selected economies from thesis Figure 8.*
+
+### Weekly updates
+
+The shared LSTM had lower average RMSE at every weekly checkpoint than the corresponding week-specific LSTM. Its RMSE fell from **0.7857 in week one to 0.7768 in week four**, a **1.13% reduction**. [Weekly RMSE by checkpoint](docs/midas.md#weekly-results)
+
+<img src="docs/figures/weekly-inflation-nowcasts.png" alt="Four weekly nowcasts per month for eight economies, plotted against an interpolated monthly inflation series." width="50%">
+
+*The colored points show weeks one through four. The black line interpolates the official monthly series for display. Thesis Figure 11.*
+
+### What the LSTM used
+
+The SHAP summary highlights oil, Finance searches, and exchange rates among the most influential inputs after excluding lagged inflation. These are attributions to the fitted model's predictions.
+
+<img src="docs/figures/lstm-shap-summary.png" alt="SHAP summary for the U-MIDAS LSTM, ranked by feature importance, with oil, Finance searches, and the exchange rate at the top." width="50%">
+
+*In thesis Figure 9, asterisks identify market variables. The other rows are Google Trends features.*
 
 ## License
 
-Copyright © 2026 Ahmet Yigit Coskun. All rights reserved. The repository is publicly available for academic reference, but it is not currently released under an open-source license. See [LICENSE](LICENSE).
+Copyright © 2026 Yigit Coskun. All rights reserved. [License](LICENSE)

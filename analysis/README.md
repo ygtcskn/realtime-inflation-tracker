@@ -17,7 +17,7 @@ This directory contains the archival Python implementation used for the thesis. 
 | `master.py` | Original sequential orchestrator |
 | `config.py` | Thesis-era path definitions |
 
-For the transformation graph and input/output contracts, see [`docs/pipeline.md`](../docs/pipeline.md) and [`docs/data.md`](../docs/data.md).
+See [data and preprocessing](../docs/preprocessing.md) for the transformation stages, [MIDAS and weekly tracking](../docs/midas.md) for the panel designs, and the [local data contract](data/README.md) for input and output schemas.
 
 ## Intended stage order
 
@@ -64,4 +64,4 @@ Do not run the full pipeline against unreviewed inputs: several stages can take 
 
 ## Outputs
 
-The scripts write derived panels, predictions, metrics, logs, figures, and tables to local subdirectories. Generated outputs are ignored by Git. The published numerical summary in [`docs/results.md`](../docs/results.md) is transcribed from the submitted thesis rather than asserted as a fresh execution of this snapshot.
+The scripts write derived panels, predictions, metrics, logs, figures, and tables to local subdirectories. Generated outputs are ignored by Git. The [reported results](../README.md#results) come from the submitted thesis.
